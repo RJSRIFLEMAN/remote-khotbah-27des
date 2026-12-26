@@ -1,0 +1,47 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Remote Khotbah</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#2a0d17;color:#fdf6ea;font-family:system-ui,sans-serif;padding:calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));max-width:520px;margin:auto}
+input,button{font:inherit;border:0;border-radius:10px;padding:12px;touch-action:manipulation}
+button{background:#5a2033;color:inherit;cursor:pointer}button:disabled{opacity:.4}
+.row{display:flex;gap:8px;margin:8px 0}.row>*{flex:1;min-width:0}
+input{text-transform:uppercase}
+img{width:100%;display:block;border-radius:8px;background:#000}
+#next{background:#e9b44c;color:#2a0d17;font-size:28px;font-weight:700;height:110px;flex:2}
+#prev{height:110px}
+#g{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#g button{padding:3px}#g .on{background:#e9b44c}
+</style></head><body>
+<div class="row"><input id="code" maxlength="6" placeholder="Kode layar" autocomplete="off"><button id="join">Hubungkan</button></div>
+<p id="st">Masukkan kode yang tampil di layar.</p>
+<img id="now" src="slides/1.jpg" alt="Slide saat ini">
+<div class="row"><span id="num">1 / 10</span><button id="time" title="Ketuk untuk reset">00:00</button></div>
+<div class="row"><button id="prev" class="c">Kembali</button><button id="next" class="c">Lanjut</button></div>
+<div class="row"><button id="black" class="c">Gelapkan layar</button></div>
+<div id="g"></div>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script>
+const N=10,$=id=>document.getElementById(id);
+let m,T,online=false,start=Date.now();
+const send=(a,n)=>{if(online&&m.connected){m.publish(T+'cmd',JSON.stringify({a,n}));navigator.vibrate?.(20)}};
+for(let n=1;n<=N;n++){const b=document.createElement('button');b.className='c';b.innerHTML=`<img src="slides/${n}.jpg" alt="Slide ${n}">`;b.onclick=()=>send('go',n);$('g').append(b)}
+function enable(v){online=v;document.querySelectorAll('.c').forEach(b=>b.disabled=!v)}
+enable(false);
+function join(){
+const r=$('code').value.trim().toUpperCase();if(r.length!==6){$('st').textContent='Kode harus 6 karakter.';return}
+if(!window.mqtt){$('st').textContent='Gagal memuat. Cek internet lalu muat ulang.';return}
+m?.end(true);enable(false);T='gkijm-khotbah/'+r+'/';try{localStorage.code=r}catch(e){}
+$('st').textContent='Mencari layar…';
+m=mqtt.connect('wss://broker.emqx.io:8084/mqtt');
+m.on('connect',()=>m.subscribe([T+'state',T+'online']));
+m.on('close',()=>{enable(false);$('st').textContent='Koneksi terputus, mencoba lagi…'});
+m.on('message',(t,b)=>{
+if(t.endsWith('online')){const v=String(b)==='1';enable(v);$('st').textContent=v?'Terhubung ke layar':'Layar belum aktif';return}
+try{const s=JSON.parse(b);$('now').src=`slides/${s.i}.jpg`;$('now').style.opacity=s.black?.25:1;$('num').textContent=`${s.i} / ${N}`+(s.black?' (gelap)':'');$('black').textContent=s.black?'Tampilkan layar':'Gelapkan layar';[...$('g').children].forEach((e,x)=>e.classList.toggle('on',x===s.i-1))}catch(e){}});
+}
+$('join').onclick=join;$('next').onclick=()=>send('next');$('prev').onclick=()=>send('prev');$('black').onclick=()=>send('black');
+$('time').onclick=()=>start=Date.now();
+setInterval(()=>{const s=Math.floor((Date.now()-start)/1000);$('time').textContent=String(s/60|0).padStart(2,'0')+':'+String(s%60).padStart(2,'0')},500);
+try{$('code').value=new URLSearchParams(location.search).get('kode')||localStorage.code||''}catch(e){}
+if($('code').value)join();
+navigator.wakeLock?.request('screen').catch(()=>{});
+</script></body></html>

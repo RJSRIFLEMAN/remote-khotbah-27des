@@ -1,0 +1,32 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Layar Khotbah</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,sans-serif;color:#fff}
+#s{width:100%;height:100%;object-fit:contain;display:block}
+#k{position:fixed;inset:0;background:#000;display:none}
+#p{position:fixed;left:16px;bottom:16px;background:#3b1220ee;padding:14px 18px;border-radius:10px}
+#p b{font-size:32px;letter-spacing:4px;display:block}
+button{font:inherit;padding:8px 12px;margin-top:8px;cursor:pointer}
+</style></head><body>
+<img id="s" src="slides/1.jpg" alt="Slide khotbah"><div id="k"></div>
+<div id="p">Kode remote<b id="c"></b><span id="st">Menghubungkan…</span><br><button id="f">Layar penuh</button> <small>H = sembunyikan</small></div>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script>
+const N=10,$=id=>document.getElementById(id);
+let room;try{room=localStorage.room}catch(e){}
+if(!room){room=Array.from(crypto.getRandomValues(new Uint8Array(6)),x=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[x%32]).join('');try{localStorage.room=room}catch(e){}}
+$('c').textContent=room;
+for(let n=1;n<=N;n++)new Image().src=`slides/${n}.jpg`;
+let i=1,black=false,m;const T='gkijm-khotbah/'+room+'/';
+function show(){$('s').src=`slides/${i}.jpg`;$('k').style.display=black?'block':'none';if(m&&m.connected)m.publish(T+'state',JSON.stringify({i,black}),{retain:true})}
+function act(a,n){if(a==='next')i=Math.min(N,i+1);else if(a==='prev')i=Math.max(1,i-1);else if(a==='go'&&n>=1&&n<=N){i=n;black=false}else if(a==='black')black=!black;else return;show()}
+if(window.mqtt){
+m=mqtt.connect('wss://broker.emqx.io:8084/mqtt',{will:{topic:T+'online',payload:'0',retain:true}});
+m.on('connect',()=>{$('st').textContent='Siap dikendalikan';m.subscribe(T+'cmd');m.publish(T+'online','1',{retain:true});show()});
+m.on('close',()=>$('st').textContent='Koneksi terputus, mencoba lagi…');
+m.on('message',(t,b)=>{try{const c=JSON.parse(b);act(c.a,c.n)}catch(e){}});
+}else $('st').textContent='Remote tidak tersedia. Cek internet.';
+const full=()=>{document.documentElement.requestFullscreen?.();$('p').hidden=true};
+$('f').onclick=full;
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();
+if(['arrowright','pagedown',' '].includes(k))act('next');else if(['arrowleft','pageup'].includes(k))act('prev');else if(k==='b')act('black');else if(k==='f')full();else if(k==='h')$('p').hidden=!$('p').hidden});
+</script></body></html>
